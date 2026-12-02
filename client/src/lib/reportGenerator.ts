@@ -1,5 +1,6 @@
 import type {
   CountryGroup,
+  OldStudentRow,
   OptInRow,
   ReportData,
   SessionDetails,
@@ -739,9 +740,67 @@ export async function generateReport(
     if (gibberishEmails.has(r.email)) r.country = "INVALID";
   }
 
+  // ===== Old Student cross-reference + exclusion (Tag 4 List / NLOW4) =====
+  // Anyone matched against the uploaded Tag 4 List already bought in a past
+  // session — they're not part of THIS session's funnel at all, so they're
+  // pulled out of Opt-In/Show Up/Sign Up entirely rather than just flagged.
+  // They stay visible only in the NLOW4 Old Students sheet.
+  const nlow4PhoneSet = new Set(nlow4ExcludedPhones);
+  const nlow4EmailSet = new Set(nlow4ExcludedEmails);
+  const isOldStudent = (email: string, fullPhone: string): boolean => {
+    const e = (email || "").toLowerCase();
+    const p = (fullPhone || "").replace(/\D/g, "");
+    return (!!e && nlow4EmailSet.has(e)) || (!!p && nlow4PhoneSet.has(p));
+  };
+  const oldStudentMap = new Map<string, OldStudentRow>();
+  const markOldStudent = (
+    fullName: string,
+    email: string,
+    fullPhone: string,
+    country: CountryGroup,
+    which: "optIn" | "showUp" | "signUp"
+  ) => {
+    if (!isOldStudent(email, fullPhone)) return;
+    const key = (email || "").toLowerCase() || fullPhone.replace(/\D/g, "");
+    if (!key) return;
+    const existing = oldStudentMap.get(key);
+    if (existing) {
+      existing[which] = true;
+    } else {
+      oldStudentMap.set(key, {
+        fullName,
+        email,
+        fullPhone,
+        country,
+        optIn: which === "optIn",
+        showUp: which === "showUp",
+        signUp: which === "signUp",
+      });
+    }
+  };
+  for (const r of optInRows) markOldStudent(r.fullName, r.email, r.fullPhone, r.country, "optIn");
+  for (const r of showUpRows) markOldStudent(r.fullName, r.email, r.fullPhone, r.country, "showUp");
+  for (const r of signUpRows) markOldStudent(r.fullName, r.email, r.fullPhone, r.country, "signUp");
+  const nlow4OldStudents = Array.from(oldStudentMap.values());
+  const oldStudentShowUpCount = nlow4OldStudents.filter((r) => r.showUp).length;
+
+  const oldStudentEmails = new Set(
+    nlow4OldStudents.map((r) => (r.email || "").toLowerCase()).filter(Boolean)
+  );
+  const oldStudentPhones = new Set(
+    nlow4OldStudents.map((r) => (r.fullPhone || "").replace(/\D/g, "")).filter(Boolean)
+  );
+  const isOldStudentRow = (r: { email: string; fullPhone: string }): boolean =>
+    (!!r.email && oldStudentEmails.has(r.email.toLowerCase())) ||
+    (!!r.fullPhone && oldStudentPhones.has(r.fullPhone.replace(/\D/g, "")));
+
+  const optInRowsFiltered = optInRows.filter((r) => !isOldStudentRow(r));
+  const showUpRowsFiltered = showUpRows.filter((r) => !isOldStudentRow(r));
+  const signUpRowsFiltered = signUpRows.filter((r) => !isOldStudentRow(r));
+
   // ===== Metrics and country breakdowns =====
   const { metrics, optInByCountry, showUpByCountry, signUpByCountry, showUpsNotInOptIn } =
-    deriveMetrics(session, optInRows, showUpRows, signUpRows);
+    deriveMetrics(session, optInRowsFiltered, showUpRowsFiltered, signUpRowsFiltered, oldStudentShowUpCount);
 
   return {
     sessionDetails: session,
@@ -749,12 +808,13 @@ export async function generateReport(
     optInByCountry,
     showUpByCountry,
     signUpByCountry,
-    optIns: optInRows,
-    showUps: showUpRows,
-    signUps: signUpRows,
+    optIns: optInRowsFiltered,
+    showUps: showUpRowsFiltered,
+    signUps: signUpRowsFiltered,
     showUpsNotInOptIn,
     generatedAt: new Date().toISOString(),
     nlow4ExcludedPhones,
     nlow4ExcludedEmails,
+    nlow4OldStudents,
   };
 }

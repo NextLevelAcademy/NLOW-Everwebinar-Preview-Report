@@ -178,6 +178,19 @@ export interface ShowUpNotInOptInRow {
   country: CountryGroup;
 }
 
+/** A contact matched against the uploaded Tag 4 List (NLOW4) — someone who
+ * already bought in a past session. Pulled out of Opt-In/Show Up/Sign Up
+ * entirely (not part of this session's funnel), visible only here. */
+export interface OldStudentRow {
+  fullName: string;
+  email: string;
+  fullPhone: string;
+  country: CountryGroup;
+  optIn: boolean;
+  showUp: boolean;
+  signUp: boolean;
+}
+
 export interface CountryBreakdown {
   SG: number;
   MY: number;
@@ -204,4 +217,8 @@ export interface ReportData {
   // (primary) with email fallback. Empty when no Tag 4 CSV was uploaded.
   nlow4ExcludedPhones?: string[];
   nlow4ExcludedEmails?: string[];
+  // Everyone matched against the Tag 4 List, already pulled out of
+  // optIns/showUps/signUps above — kept here so they're still visible for
+  // review. Empty when no Tag 4 CSV was uploaded.
+  nlow4OldStudents: OldStudentRow[];
 }

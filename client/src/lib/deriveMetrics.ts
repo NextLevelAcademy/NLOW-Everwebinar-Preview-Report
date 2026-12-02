@@ -28,7 +28,8 @@ export function deriveMetrics(
   session: SessionDetails,
   optInRows: OptInRow[],
   showUpRows: ShowUpRow[],
-  signUpRows: SignUpRow[]
+  signUpRows: SignUpRow[],
+  oldStudentShowUpCount = 0
 ): DerivedReportSlice {
   const tally = (rows: { country: CountryGroup }[]): CountryBreakdown => {
     const out: CountryBreakdown = {
@@ -79,7 +80,12 @@ export function deriveMetrics(
   const showUpsNotInOptInCount = showUpsNotInOptIn.length;
   const showUpsNotInOptInPct =
     showUpCount > 0 ? (showUpsNotInOptInCount / showUpCount) * 100 : 0;
-  const attendanceAtPitch = session.attendanceAtPitch ?? 0;
+  // "Attendance at Pitch" is typed in as the raw total everyone who stayed
+  // for the pitch, including any old students (Tag 4 List matches) who
+  // logged back in — they're subtracted here since they're no longer part
+  // of this session's Show Up count either.
+  const rawAttendanceAtPitch = session.attendanceAtPitch ?? 0;
+  const attendanceAtPitch = Math.max(0, rawAttendanceAtPitch - oldStudentShowUpCount);
   const attendanceAtPitchPct =
     showUpCount > 0 ? (attendanceAtPitch / showUpCount) * 100 : 0;
   const signUpCount = signUpRows.length;
