@@ -747,7 +747,24 @@ export async function generateReport(
   // They stay visible only in the NLOW4 Old Students sheet.
   const nlow4PhoneSet = new Set(nlow4ExcludedPhones);
   const nlow4EmailSet = new Set(nlow4ExcludedEmails);
+  // Keap applies the NLOW4 tag automatically the moment someone buys — so a
+  // contact who pays TODAY, during this very session, already carries the
+  // tag by the time the Tag 4 List is exported. They're a brand-new
+  // conversion, not a past-session old student, so a current sign-up
+  // (ThriveCart/BT) is never treated as one even if they match the upload.
+  const currentSignUpEmails = new Set(
+    signUpRows.map((s) => (s.email || "").toLowerCase()).filter(Boolean)
+  );
+  const currentSignUpPhones = new Set(
+    signUpRows.map((s) => (s.fullPhone || "").replace(/\D/g, "")).filter(Boolean)
+  );
+  const isCurrentSignUp = (email: string, fullPhone: string): boolean => {
+    const e = (email || "").toLowerCase();
+    const p = (fullPhone || "").replace(/\D/g, "");
+    return (!!e && currentSignUpEmails.has(e)) || (!!p && currentSignUpPhones.has(p));
+  };
   const isOldStudent = (email: string, fullPhone: string): boolean => {
+    if (isCurrentSignUp(email, fullPhone)) return false;
     const e = (email || "").toLowerCase();
     const p = (fullPhone || "").replace(/\D/g, "");
     return (!!e && nlow4EmailSet.has(e)) || (!!p && nlow4PhoneSet.has(p));
