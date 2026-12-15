@@ -508,8 +508,8 @@ function UploadView(props: {
         <RequiredFileSlot
           file={props.keapFile}
           onFile={props.setKeapFile}
-          title="Keap Opt-In CSV"
-          hint="People who opted in to this webinar"
+          title="GHL Opt-In CSV"
+          hint="GHL Export Contacts — First Name, Last Name, Phone, Email"
           accept=".csv"
           testId="keap"
         />
