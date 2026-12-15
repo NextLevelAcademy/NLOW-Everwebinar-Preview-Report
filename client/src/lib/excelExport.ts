@@ -205,21 +205,24 @@ export function downloadExcelReport(report: ReportData): void {
   XLSX.utils.book_append_sheet(wb, signUpSheet, "Sign Up");
 
   // ============ Sheet 5: Keap Workings ============
-  // Tag rules:
-  //   Show-up + in opt-in + NOT signed up      → NLOW3,NLOW3-DDMMYY
-  //   Show-up + in opt-in + signed up          → NLOW3,NLOW3-DDMMYY,NLOW4,NLOW4-DDMMYY
-  //   Show-up NOT in opt-in + NOT signed up    → NLOW3,NLOW3-DDMMYY,NLOW2,NLOWDDMMYY
-  //   Sign-up + show-up + NOT in opt-in        → NLOW3,NLOW3-DDMMYY,NLOW4,NLOW4-DDMMYY,NLOW2,NLOWDDMMYY
-  //   Sign-up only (no show-up) + in opt-in    → NLOW4,NLOW4-DDMMYY
-  //   Sign-up only (no show-up) + NOT in opt-in→ NLOW4,NLOW4-DDMMYY,NLOW2,NLOWDDMMYY
-  // Note the NOT-in-opt-in pair is un-hyphenated ("NLOW2" + "NLOWDDMMYY", e.g.
-  // "NLOW220826") — deliberately different from the NLOW3-/NLOW4- convention.
+  // Tag rules (NLOA — updated from the old NLOW prefix):
+  //   Show-up + in opt-in + NOT signed up      → NLOA3,NLOA3-DDMMYY
+  //   Show-up + in opt-in + signed up          → NLOA3,NLOA3-DDMMYY,NLOA4,NLOA4-DDMMYY
+  //   Show-up NOT in opt-in + NOT signed up    → NLOA3,NLOA3-DDMMYY,NLOA2,NLOADDMMYY
+  //   Sign-up + show-up + NOT in opt-in        → NLOA3,NLOA3-DDMMYY,NLOA4,NLOA4-DDMMYY,NLOA2,NLOADDMMYY
+  //   Sign-up only (no show-up) + in opt-in    → NLOA4,NLOA4-DDMMYY
+  //   Sign-up only (no show-up) + NOT in opt-in→ NLOA4,NLOA4-DDMMYY,NLOA2,NLOADDMMYY
+  // Note the NOT-in-opt-in pair is un-hyphenated ("NLOA2" + "NLOADDMMYY", e.g.
+  // "NLOA220826") — deliberately different from the NLOA3-/NLOA4- convention.
   const hasDate = ddmmyy.length === 6;
-  const tagBaseSuffix = hasDate ? `,NLOW3-${ddmmyy}` : "";
-  const tagN2Suffix = hasDate ? `,NLOW${ddmmyy}` : "";
-  const tagN4Suffix = hasDate ? `,NLOW4-${ddmmyy}` : "";
+  const tagBaseSuffix = hasDate ? `,NLOA3-${ddmmyy}` : "";
+  const tagN2Suffix = hasDate ? `,NLOA${ddmmyy}` : "";
+  const tagN4Suffix = hasDate ? `,NLOA4-${ddmmyy}` : "";
 
-  type WorkingRow = { first: string; email: string; phone: string; tags: string };
+  // `last` is kept alongside `first` only for the GHL Import sheet below —
+  // the Keap Workings sheet itself has always used first-name-only (or the
+  // first word of a full name), so that column is untouched.
+  type WorkingRow = { first: string; last: string; email: string; phone: string; tags: string };
   const workings: WorkingRow[] = [];
   const handledEmails = new Set<string>();
 
@@ -234,9 +237,9 @@ export function downloadExcelReport(report: ReportData): void {
   for (const su of report.showUps) {
     if (notInOptInEmails.has((su.email || "").toLowerCase())) continue;
     const tags = su.signedUp
-      ? `NLOW3${tagBaseSuffix},NLOW4${tagN4Suffix}`
-      : `NLOW3${tagBaseSuffix}`;
-    workings.push({ first: su.firstName, email: su.email, phone: su.fullPhone, tags });
+      ? `NLOA3${tagBaseSuffix},NLOA4${tagN4Suffix}`
+      : `NLOA3${tagBaseSuffix}`;
+    workings.push({ first: su.firstName, last: su.lastName, email: su.email, phone: su.fullPhone, tags });
     if (su.email) handledEmails.add(su.email.toLowerCase());
   }
 
@@ -246,12 +249,13 @@ export function downloadExcelReport(report: ReportData): void {
   for (const r of report.showUpsNotInOptIn) {
     const lc = (r.email || "").toLowerCase();
     if (signedUpEmailsLc.has(lc)) continue;
-    const [first] = (r.fullName || "").split(/\s+/);
+    const [first, ...rest] = (r.fullName || "").split(/\s+/);
     workings.push({
       first: first || r.fullName,
+      last: rest.join(" "),
       email: r.email,
       phone: r.fullPhone,
-      tags: `NLOW3${tagBaseSuffix},NLOW2${tagN2Suffix}`,
+      tags: `NLOA3${tagBaseSuffix},NLOA2${tagN2Suffix}`,
     });
     if (lc) handledEmails.add(lc);
   }
@@ -259,13 +263,14 @@ export function downloadExcelReport(report: ReportData): void {
   for (const s of report.signUps) {
     const lc = (s.email || "").toLowerCase();
     if (lc && handledEmails.has(lc)) continue;
-    const [first] = (s.fullName || "").split(/\s+/);
+    const [first, ...rest] = (s.fullName || "").split(/\s+/);
     const parts: string[] = [];
-    if (s.showedUp) parts.push(`NLOW3${tagBaseSuffix}`);
-    parts.push(`NLOW4${tagN4Suffix}`);
-    if (!s.inOptIn) parts.push(`NLOW2${tagN2Suffix}`);
+    if (s.showedUp) parts.push(`NLOA3${tagBaseSuffix}`);
+    parts.push(`NLOA4${tagN4Suffix}`);
+    if (!s.inOptIn) parts.push(`NLOA2${tagN2Suffix}`);
     workings.push({
       first: first || s.fullName,
+      last: rest.join(" "),
       email: s.email,
       phone: s.fullPhone,
       tags: parts.join(","),
@@ -283,7 +288,21 @@ export function downloadExcelReport(report: ReportData): void {
   ];
   XLSX.utils.book_append_sheet(wb, keapWorkingsSheet, "Keap Workings");
 
-  // ============ Sheet 6: Show Up Not In Opt-In ============
+  // ============ Sheet 6: GHL Import ============
+  // Same contacts and tags as the Keap Workings sheet above, reshaped into
+  // GoHighLevel's import template (First Name, Last Name, Phone, Email,
+  // Tags, Contact Type).
+  const ghlData: any[][] = [
+    ["First Name", "Last Name", "Phone", "Email", "Tags", "Contact Type"],
+    ...workings.map((w) => [w.first, w.last, w.phone, w.email, w.tags, "Lead"]),
+  ];
+  const ghlSheet = XLSX.utils.aoa_to_sheet(ghlData);
+  ghlSheet["!cols"] = [
+    { wch: 16 }, { wch: 16 }, { wch: 18 }, { wch: 30 }, { wch: 60 }, { wch: 12 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ghlSheet, "GHL Import");
+
+  // ============ Sheet 7: Show Up Not In Opt-In ============
   const notInOptInData = [
     ["Name", "Email", "Phone Number", "Country"],
     ...report.showUpsNotInOptIn.map((r) => [
@@ -299,7 +318,7 @@ export function downloadExcelReport(report: ReportData): void {
   ];
   XLSX.utils.book_append_sheet(wb, notInOptInSheet, "Show Up Not In Opt-In");
 
-  // ============ Sheet 7: NLOW4 Old Students ============
+  // ============ Sheet 8: NLOW4 Old Students ============
   // Everyone matched against the optional Tag 4 List (NLOW4) upload — i.e.
   // contacts who already bought in a past session. They're already pulled
   // out of Opt-In / Show-Up / Sign-Up (report.nlow4OldStudents is computed
@@ -322,7 +341,7 @@ export function downloadExcelReport(report: ReportData): void {
   ];
   XLSX.utils.book_append_sheet(wb, nlow4Sheet, "NLOW4 Old Students");
 
-  // ============ Sheet 8: Students List ============
+  // ============ Sheet 9: Students List ============
   // One row per sign-up. Columns map from sign-up data:
   //   Name, Email Address, Mobile (full phone), Mobile Country Code (country),
   //   Welcome WATI (blank), TM (blank), Affiliate ID ("-"),
